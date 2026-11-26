@@ -1,10 +1,22 @@
 import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { db } from "@/db";
+import { getDb, isDatabaseConfigured } from "@/db";
 
 /** Proves the Neon Postgres connection is live. */
 export async function GET() {
+  if (!isDatabaseConfigured()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        service: "postgres",
+        message: "DATABASE_URL is not configured.",
+      },
+      { status: 503 },
+    );
+  }
+
   try {
+    const db = getDb();
     const result = await db.execute<{
       ok: number;
       version: string;

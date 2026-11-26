@@ -1,16 +1,18 @@
 import { parseEnv } from "@neon/env";
-import { drizzle } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import config from "../../neon";
 import * as schema from "./schema";
 
-const { postgres } = parseEnv(config, ["DATABASE_URL"]);
+type AppDatabase = NodePgDatabase<typeof schema>;
 
 const globalForDb = globalThis as unknown as {
   __postInPeacePool?: Pool;
+  __postInPeaceDb?: AppDatabase;
 };
 
 function createPool() {
+  const { postgres } = parseEnv(config, ["DATABASE_URL"]);
   const pool = new Pool({ connectionString: postgres.databaseUrl });
   // Neon scale-to-zero can close idle connections; keep the process alive.
   pool.on("error", (error) => {
@@ -19,10 +21,24 @@ function createPool() {
   return pool;
 }
 
-export const pool = globalForDb.__postInPeacePool ?? createPool();
+/**
+ * Lazy DB access so `next build` can collect route data without DATABASE_URL.
+ * Throws at request time if the env var is missing.
+ */
+export function getDb(): AppDatabase {
+  if (globalForDb.__postInPeaceDb) {
+    return globalForDb.__postInPeaceDb;
+  }
 
-if (process.env.NODE_ENV !== "production") {
+  const pool = globalForDb.__postInPeacePool ?? createPool();
+  const database = drizzle(pool, { schema });
+
   globalForDb.__postInPeacePool = pool;
+  globalForDb.__postInPeaceDb = database;
+
+  return database;
 }
 
-export const db = drizzle(pool, { schema });
+export function isDatabaseConfigured() {
+  return Boolean(process.env.DATABASE_URL);
+}

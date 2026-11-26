@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db } from "@/db";
+import { getDb, isDatabaseConfigured } from "@/db";
 import { waitlistEmails } from "@/db/schema";
 
 export type WaitlistSubmission = {
@@ -27,7 +27,16 @@ export async function submitWaitlistEmail(
     return { ok: false, message: "Please enter a valid email address." };
   }
 
+  if (!isDatabaseConfigured()) {
+    return {
+      ok: false,
+      message:
+        "Early access signup is not connected yet. Please check back soon.",
+    };
+  }
+
   try {
+    const db = getDb();
     const existing = await db
       .select({ id: waitlistEmails.id })
       .from(waitlistEmails)
@@ -57,5 +66,5 @@ export async function submitWaitlistEmail(
 }
 
 export function isWaitlistEnabled() {
-  return Boolean(process.env.DATABASE_URL);
+  return isDatabaseConfigured();
 }
